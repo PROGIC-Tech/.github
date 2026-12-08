@@ -1,6 +1,7 @@
 import argparse
 from collections import Counter
 import json
+import os
 from pathlib import Path, PurePosixPath
 import subprocess
 import sys
@@ -41,9 +42,13 @@ def changed_blobs(repo, base, head):
 
 
 def scan(root):
+    # Linux bind mounts retain the runner's ownership. Use that UID so the
+    # scanner can read the private snapshot without granting extra capabilities.
+    container_user = ["--user", f"{os.getuid()}:{os.getgid()}"] if os.name == "posix" else []
     result = subprocess.run(
         ["docker", "run", "--rm", "--network", "none", "--cap-drop", "ALL",
          "--security-opt", "no-new-privileges", "--workdir", "/src",
+         "--env", "HOME=/tmp", *container_user,
          "--mount", f"type=bind,src={root},dst=/src,readonly",
          "--mount", f"type=bind,src={POLICY / 'rules.yml'},dst=/rules.yml,readonly",
          IMAGE, "semgrep", "scan", "--config", "/rules.yml", "--json",
