@@ -1,0 +1,44 @@
+name: Segurança / Dados sensíveis em logs
+
+on:
+  pull_request_target:
+  merge_group:
+
+permissions:
+  contents: read
+
+jobs:
+  sensitive-logs:
+    name: Segurança / Dados sensíveis em logs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Obter política central
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: PROGIC-Tech/.github
+          ref: refs/heads/main
+          path: policy
+          persist-credentials: false
+
+      - name: Obter alterações como dados para análise estática
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event_name == 'pull_request_target' && format('refs/pull/{0}/merge', github.event.number) || github.event.merge_group.head_sha }}
+          fetch-depth: ${{ github.event_name == 'merge_group' && '0' || '2' }}
+          path: source
+          persist-credentials: false
+
+      - name: Verificar novos pontos de log
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          MERGE_GROUP_BASE: ${{ github.event.merge_group.base_sha }}
+          MERGE_GROUP_HEAD: ${{ github.event.merge_group.head_sha }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request_target" ]]; then
+            python3 policy/security/sensitive-logs/check.py --repo source \
+              --base 'HEAD^1' --head HEAD --expected-pr-head "$PR_HEAD"
+          else
+            python3 policy/security/sensitive-logs/check.py --repo source \
+              --base "$MERGE_GROUP_BASE" --head "$MERGE_GROUP_HEAD"
+          fi
