@@ -1,0 +1,51 @@
+rules:
+  - id: credential-in-log
+    languages: [java, kotlin, javascript, typescript, python, csharp, go]
+    severity: ERROR
+    message: Registre apenas o evento e metadados seguros. Remova a credencial ou o objeto sensível do log.
+    options:
+      constant_propagation: false
+    patterns:
+      - pattern: $LOGGER.$LEVEL(..., $VALUE, ...)
+      - metavariable-regex:
+          metavariable: $LOGGER
+          regex: '(?i)^(?:[\w$.]*\.)?(?:\w*log(?:ger|ging)?|console|system\.(?:out|err)|fmt|slog|zap|tracing)$'
+      - metavariable-regex:
+          metavariable: $LEVEL
+          regex: '(?i)^(?:(?:log)?(?:trace|debug|info(?:rmation)?|warn(?:ing)?|error|err|fatal|critical|exception|panic)(?:f|ln|w)?|log|print(?:f|ln)?|write(?:line)?)$'
+      - &credential
+        metavariable-regex:
+          metavariable: $VALUE
+          regex: >-
+            (?isx)^(?:(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^"'])*?
+            |\s*(?:f|fr|rf)["'].*?\{[^{}]*?)(?:
+            \b(?:[\w$]*(?:password|passwd|passphrase|client_?secret|api_?key|private_?key|auth(?:entication)?_?token|access_?token|refresh_?token|id_?token|session_?token|bearer_?token|reset_?token|csrf_?token|jwt_?token|verification_?code|one_?time_?(?:code|password)|(?:mfa|2fa|otp)_?(?:token|code|request)|(?:signin|login|auth)\w*(?:request|payload)\w*|getAuthorization|setAuthorization)|otp|authorization|(?:get)?token)\b
+            |\b(?:req|request)\s*\.\s*(?:body|headers)\b
+            |["'](?:password|token|authorization|access_?token|refresh_?token|client_?secret|api_?key|otp)["']\s*:
+            )
+  - id: credential-in-print
+    languages: [python]
+    severity: ERROR
+    message: Registre apenas o evento e metadados seguros. Remova a credencial ou o objeto sensível do log.
+    options:
+      constant_propagation: false
+    patterns:
+      - pattern: print(..., $VALUE, ...)
+      - *credential
+  - id: auth-object-in-java-log
+    languages: [java]
+    severity: ERROR
+    message: Registre apenas o evento e metadados seguros. Remova o objeto de autenticação do log.
+    patterns:
+      - pattern-either:
+          - pattern: $LOGGER.$LEVEL(..., ($TYPE $VALUE), ...)
+          - pattern: $LOGGER.$LEVEL(..., ($TYPE $VALUE).toString(), ...)
+      - metavariable-regex:
+          metavariable: $TYPE
+          regex: '(?i)^(?:[\w$.]*\.)?(?:(?:sign_?in|log_?in|auth|secondfactor|twofactor|mfa|otp)\w*(?:request|payload)\w*|\w*(?:request|payload)(?:2fa|mfa|otp))$'
+      - metavariable-regex:
+          metavariable: $LOGGER
+          regex: '(?i)^(?:[\w$.]*\.)?(?:\w*log(?:ger|ging)?|system\.(?:out|err))$'
+      - metavariable-regex:
+          metavariable: $LEVEL
+          regex: '(?i)^(?:trace|debug|info|warn|error|fatal|log|print(?:f|ln)?)$'
